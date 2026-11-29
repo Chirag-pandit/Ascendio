@@ -1,212 +1,300 @@
+
 "use client"
 
 import type React from "react"
 import { useEffect, useMemo, useState, useCallback } from "react"
-import { motion, AnimatePresence } from "framer-motion"
+import { motion, AnimatePresence, useReducedMotion } from "framer-motion"
 import { Zap, Shield, Award, ChevronDown } from "lucide-react"
 
-type BgItem = { src: string; alt: string }
+type BgItem = {
+  src: string
+  alt: string
+  position: string
+  scale: number
+}
 
-// Teal/Green brand theme background images
+// Background images
+// IMPORTANT: Images must be inside the public folder.
 const BACKGROUND_IMAGES: BgItem[] = [
   {
-    src: "/1.png",
-    alt: "Background image 1",
+    src: "/Solar Sunrise Over a Photovoltaic Field.png",
+    alt: "Solar panels illuminated by a beautiful sunrise",
+    position: "center 55%",
+    scale: 1.08,
   },
   {
-    src: "/2.png",
-    alt: "Background image 2",
+    src: "/High-Voltage Substation and Pylons.png",
+    alt: "High voltage electrical substation and transmission pylons",
+    position: "center 45%",
+    scale: 1.06,
   },
   {
-    src: "/3.png",
-    alt: "Background image 3",
+    src: "/Solar-Powered Street Lighting System.png",
+    alt: "Solar powered street lighting infrastructure",
+    position: "center 50%",
+    scale: 1.08,
   },
 ]
 
-const SLIDE_DURATION = 6500 // ms
+const SLIDE_DURATION = 6500
+const TRANSITION_DURATION = 1.5
 
 export default function Hero() {
   const [index, setIndex] = useState(0)
-  const [reduced, setReduced] = useState(false)
+  const shouldReduceMotion = useReducedMotion()
 
-  // 🔹 Handle PDF Download
+  // PDF Download
   const handleDownload = useCallback(() => {
     const link = document.createElement("a")
-    link.href = "/Ascendio_Profile.pdf" // Make sure PDF is in public folder
+    link.href = "/Ascendio_Profile.pdf"
     link.download = "Ascendio_Profile.pdf"
     document.body.appendChild(link)
     link.click()
     link.remove()
   }, [])
 
-  // Respect user motion preferences
+  // Automatic slideshow
   useEffect(() => {
-    if (typeof window === "undefined") return
-    const mql = window.matchMedia("(prefers-reduced-motion: reduce)")
-    const handle = () => setReduced(mql.matches)
-    handle()
-    if (mql.addEventListener) mql.addEventListener("change", handle)
-    else mql.addListener(handle)
-    return () => {
-      if (mql.removeEventListener) mql.removeEventListener("change", handle)
-      else mql.removeListener(handle)
-    }
+    if (shouldReduceMotion) return
+
+    const interval = setInterval(() => {
+      setIndex((current) => (current + 1) % BACKGROUND_IMAGES.length)
+    }, SLIDE_DURATION)
+
+    return () => clearInterval(interval)
+  }, [shouldReduceMotion])
+
+  // Preload all images
+  useEffect(() => {
+    BACKGROUND_IMAGES.forEach(({ src }) => {
+      const img = new Image()
+      img.src = src
+    })
   }, [])
 
-  // Auto-advance slideshow
-  useEffect(() => {
-    if (reduced) return
-    const id = setInterval(() => setIndex((i) => (i + 1) % BACKGROUND_IMAGES.length), SLIDE_DURATION)
-    return () => clearInterval(id)
-  }, [reduced])
-
-  // Preload the next image for smoother crossfade
-  useEffect(() => {
-    const next = BACKGROUND_IMAGES[(index + 1) % BACKGROUND_IMAGES.length]?.src
-    if (!next) return
-    const img = new Image()
-    img.decoding = "async"
-    img.src = next
-  }, [index])
-
-  // Brand colors derived from a teal/green logo (emerald/teal blend)
+  // Brand colors
   const brandStyle = useMemo(
     () =>
       ({
-        ["--brand-start" as any]: "160 84% 39%", // emerald-500
-        ["--brand-end" as any]: "173 80% 40%", // teal-500
+        "--brand-start": "160 84% 39%",
+        "--brand-end": "173 80% 40%",
       }) as React.CSSProperties,
     [],
   )
 
   return (
-    <section id="home" aria-label="Hero" className="relative min-h-[100svh] isolate overflow-hidden" style={brandStyle}>
-      {/* Ambient brand gradients */}
-      <div aria-hidden className="pointer-events-none absolute inset-0 -z-10">
+    <section
+      id="home"
+      aria-label="Hero"
+      className="relative isolate min-h-[100svh] overflow-hidden bg-[#061713]"
+      style={brandStyle}
+    >
+      {/* BACKGROUND SLIDESHOW */}
+      <div className="absolute inset-0 -z-20 overflow-hidden bg-[#061713]">
+
+        <AnimatePresence initial={false}>
+          <motion.div
+            key={BACKGROUND_IMAGES[index].src}
+            initial={{
+              opacity: 0,
+              scale: shouldReduceMotion ? 1 : 1.04,
+            }}
+            animate={{
+              opacity: 1,
+              scale: shouldReduceMotion
+                ? 1
+                : BACKGROUND_IMAGES[index].scale,
+            }}
+            exit={{
+              opacity: 0,
+            }}
+            transition={{
+              opacity: {
+                duration: shouldReduceMotion ? 0 : TRANSITION_DURATION,
+                ease: "easeInOut",
+              },
+              scale: {
+                duration: shouldReduceMotion ? 0 : SLIDE_DURATION / 1000 + 2,
+                ease: "linear",
+              },
+            }}
+            className="absolute inset-0"
+          >
+            <img
+              src={BACKGROUND_IMAGES[index].src}
+              alt={BACKGROUND_IMAGES[index].alt}
+              loading="eager"
+              decoding="async"
+              fetchPriority="high"
+              className="h-full w-full object-cover"
+              style={{
+                objectPosition: BACKGROUND_IMAGES[index].position,
+              }}
+            />
+          </motion.div>
+        </AnimatePresence>
+
+        {/* BALANCED DARK OVERLAY */}
+        <div className="absolute inset-0 bg-black/25" />
+
+        {/* Gradient for text readability */}
+        <div className="absolute inset-0 bg-gradient-to-b from-black/45 via-black/20 to-black/60" />
+
+        {/* Brand color ambient lighting */}
         <div
           className="absolute inset-0"
           style={{
             background:
-              "radial-gradient(1200px 600px at 80% 10%, hsl(var(--brand-start) / 0.22), transparent), radial-gradient(1000px 500px at 0% 100%, hsl(var(--brand-end) / 0.20), transparent)",
+              "radial-gradient(ellipse at 75% 20%, hsl(var(--brand-start) / 0.16), transparent 55%), radial-gradient(ellipse at 15% 85%, hsl(var(--brand-end) / 0.14), transparent 50%)",
           }}
         />
       </div>
 
-      {/* Background slideshow with smooth crossfade */}
-      <div className="absolute inset-0 -z-20">
-        <AnimatePresence mode="wait">
-          <motion.img
-            key={BACKGROUND_IMAGES[index].src}
-            src={BACKGROUND_IMAGES[index].src}
-            alt={BACKGROUND_IMAGES[index].alt}
-            loading="eager"
-            initial={{ opacity: 0, scale: 1.02 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 1.005 }}
-            transition={{ duration: reduced ? 0 : 1.2, ease: "easeOut" }}
-            className="h-full w-full object-cover"
-          />
-        </AnimatePresence>
+      {/* MAIN CONTENT */}
+      <main className="relative z-10 flex min-h-[100svh] items-center">
+        <div className="mx-auto w-full max-w-7xl px-5 py-28 text-center sm:px-8 md:py-32 lg:py-40">
 
-        {/* Strong dark overlay for contrast */}
-        <div className="absolute inset-0 bg-gradient-to-b from-black/70 via-black/60 to-black/75" />
-      </div>
-
-      <main className="relative z-10">
-        <div className="mx-auto max-w-7xl px-6 py-24 md:py-32 lg:py-40 text-center">
           <div className="mx-auto max-w-4xl">
-            {/* Logo */}
-            <div className="mb-6 flex justify-center">
-              <img
+
+            {/* LOGO */}
+            <motion.div
+              initial={{ opacity: 0, y: -15 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.8 }}
+              className="mb-8 flex justify-center"
+            >
+              {/* <img
                 src="https://hebbkx1anhila5yf.public.blob.vercel-storage.com/hhhh2.PNG-ZNPrnomxqafuPbE3PtYjskiGBRrvnQ.png"
-                alt="Brand logo"
+                alt="Ascendio Logo"
                 width={120}
                 height={48}
-                className="h-12 w-auto opacity-95"
-              />
-            </div>
+                className="h-12 w-auto object-contain opacity-100 drop-shadow-lg"
+              /> */}
+            </motion.div>
 
-            {/* Headline */}
+            {/* HEADLINE */}
             <motion.h1
-              initial={{ y: 24, opacity: 0 }}
+              initial={{ y: 30, opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
-              transition={{ duration: 0.8, ease: "easeOut" }}
-              className="text-4xl md:text-6xl font-extrabold tracking-tight leading-tight text-white drop-shadow"
+              transition={{ duration: 0.9, ease: "easeOut" }}
+              className="text-4xl font-extrabold leading-tight tracking-tight text-white drop-shadow-2xl sm:text-5xl md:text-6xl lg:text-7xl"
             >
               Engineering Excellence
-              <span className="block bg-clip-text text-transparent bg-gradient-to-r from-emerald-400 via-teal-400 to-emerald-300">
+
+              <span className="mt-2 block bg-gradient-to-r from-emerald-300 via-teal-300 to-emerald-400 bg-clip-text text-transparent">
                 Built for Real-World Impact
               </span>
             </motion.h1>
 
-            {/* Subheading */}
+            {/* SUBHEADING */}
             <motion.p
-              initial={{ y: 16, opacity: 0 }}
+              initial={{ y: 20, opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
-              transition={{ delay: 0.1, duration: 0.7, ease: "easeOut" }}
-              className="mt-5 text-lg md:text-xl text-white/90 mx-auto max-w-2xl drop-shadow"
+              transition={{ delay: 0.2, duration: 0.8 }}
+              className="mx-auto mt-6 max-w-2xl text-base leading-relaxed text-white/95 drop-shadow-lg sm:text-lg md:text-xl"
             >
-              Premium engineering, supply, and project solutions across electrical, mechanical, oil & gas, and
-              industrial infrastructure.
+              Premium engineering, supply, and project solutions across
+              electrical, mechanical, oil & gas, and industrial infrastructure.
             </motion.p>
 
-            {/* Feature badges */}
-            <div className="mt-8 flex flex-wrap justify-center gap-3 md:gap-4">
+            {/* FEATURE BADGES */}
+            <div className="mt-9 flex flex-wrap justify-center gap-3 sm:gap-4">
               {[
                 { Icon: Zap, label: "Innovative Solutions" },
                 { Icon: Shield, label: "Reliable Execution" },
                 { Icon: Award, label: "Quality Assured" },
-              ].map(({ Icon, label }) => (
+              ].map(({ Icon, label }, i) => (
                 <motion.div
                   key={label}
-                  initial={{ opacity: 0, scale: 0.98 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  transition={{ duration: 0.4 }}
-                  className="flex items-center gap-2 rounded-full border border-white/25 bg-white/10 px-4 py-2 backdrop-blur-md"
+                  initial={{ opacity: 0, y: 15 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{
+                    delay: 0.35 + i * 0.12,
+                    duration: 0.5,
+                  }}
+                  whileHover={{
+                    y: -4,
+                    scale: 1.04,
+                  }}
+                  className="flex items-center gap-2 rounded-full border border-white/30 bg-black/25 px-4 py-2.5 shadow-lg backdrop-blur-md transition-colors hover:border-emerald-300/60 hover:bg-white/15"
                 >
-                  <Icon className="h-5 w-5 text-emerald-300" aria-hidden />
-                  <span className="text-sm font-medium text-white">{label}</span>
+                  <Icon
+                    className="h-5 w-5 text-emerald-300"
+                    aria-hidden
+                  />
+                  <span className="text-sm font-medium text-white">
+                    {label}
+                  </span>
                 </motion.div>
               ))}
             </div>
 
-            {/* CTAs */}
-            <div className="mt-10 flex flex-col sm:flex-row gap-4 justify-center">
-              <motion.button
-                whileHover={{ scale: 1.04 }}
+            {/* CTA BUTTONS */}
+            <motion.div
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.65, duration: 0.7 }}
+              className="mt-11 flex flex-col justify-center gap-4 sm:flex-row"
+            >
+              {/* Explore Services */}
+              <motion.a
+                href="#services"
+                whileHover={{ scale: 1.05, y: -2 }}
                 whileTap={{ scale: 0.97 }}
-                className="inline-flex items-center justify-center rounded-full bg-gradient-to-r from-emerald-500 via-teal-500 to-emerald-400 px-7 py-3 text-base font-semibold text-white shadow-lg shadow-emerald-500/15 ring-1 ring-white/10 transition-[transform,filter] hover:saturate-125"
+                className="inline-flex items-center justify-center rounded-full bg-gradient-to-r from-emerald-500 via-teal-500 to-emerald-400 px-8 py-3.5 text-base font-semibold text-white shadow-xl shadow-emerald-500/25 ring-1 ring-white/20 transition-all hover:brightness-110"
               >
                 Explore Services
-              </motion.button>
+              </motion.a>
 
-              {/* 🔥 Updated Details Button */}
+              {/* Details / Download */}
               <motion.button
-                whileHover={{ scale: 1.04 }}
-                whileTap={{ scale: 0.97 }}
+                type="button"
                 onClick={handleDownload}
-                className="inline-flex items-center justify-center rounded-full border border-white/50 px-7 py-3 text-base font-semibold text-white/95 backdrop-blur-sm transition-colors hover:bg-white hover:text-gray-900"
+                whileHover={{ scale: 1.05, y: -2 }}
+                whileTap={{ scale: 0.97 }}
+                className="inline-flex items-center justify-center rounded-full border border-white/60 bg-black/20 px-8 py-3.5 text-base font-semibold text-white shadow-lg backdrop-blur-md transition-all hover:border-white hover:bg-white hover:text-gray-900"
               >
-                Details
+                Download Company Profile
               </motion.button>
-            </div>
+            </motion.div>
           </div>
         </div>
       </main>
 
-      {/* Scroll indicator */}
+      {/* SLIDE INDICATORS */}
+      <div className="absolute bottom-8 left-1/2 z-20 flex -translate-x-1/2 items-center gap-3">
+        {BACKGROUND_IMAGES.map((image, i) => (
+          <button
+            key={image.src}
+            type="button"
+            aria-label={`Show background image ${i + 1}`}
+            aria-current={index === i ? "true" : undefined}
+            onClick={() => setIndex(i)}
+            className={`h-2 rounded-full transition-all duration-500 ${
+              index === i
+                ? "w-9 bg-emerald-400"
+                : "w-2 bg-white/60 hover:bg-white"
+            }`}
+          />
+        ))}
+      </div>
+
+      {/* SCROLL INDICATOR */}
       <motion.div
         aria-hidden
-        animate={{ y: [0, 8, 0] }}
+        animate={
+          shouldReduceMotion
+            ? undefined
+            : { y: [0, 8, 0] }
+        }
         transition={{
           duration: 2.2,
-          repeat: Number.POSITIVE_INFINITY,
+          repeat: Infinity,
           ease: "easeInOut",
         }}
-        className="absolute bottom-8 left-1/2 -translate-x-1/2"
+        className="absolute bottom-6 right-7 hidden text-white/90 sm:block"
       >
-        <ChevronDown className="h-8 w-8 text-white/85" />
-        <span className="sr-only">{"Scroll down"}</span>
+        <ChevronDown className="h-8 w-8 drop-shadow-lg" />
       </motion.div>
     </section>
   )

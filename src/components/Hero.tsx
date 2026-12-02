@@ -14,7 +14,6 @@ type BgItem = {
 }
 
 // Background images
-// IMPORTANT: Images must be inside the public folder.
 const BACKGROUND_IMAGES: BgItem[] = [
   {
     src: "/Solar Sunrise Over a Photovoltaic Field.png",
@@ -91,7 +90,6 @@ export default function Hero() {
     >
       {/* BACKGROUND SLIDESHOW */}
       <div className="absolute inset-0 -z-20 overflow-hidden bg-[#061713]">
-
         <AnimatePresence initial={false}>
           <motion.div
             key={BACKGROUND_IMAGES[index].src}
@@ -134,18 +132,18 @@ export default function Hero() {
           </motion.div>
         </AnimatePresence>
 
-        {/* BALANCED DARK OVERLAY */}
-        <div className="absolute inset-0 bg-black/25" />
+        {/* LIGHTER DARK OVERLAY */}
+        <div className="absolute inset-0 bg-black/10" />
 
-        {/* Gradient for text readability */}
-        <div className="absolute inset-0 bg-gradient-to-b from-black/45 via-black/20 to-black/60" />
+        {/* SOFTER GRADIENT FOR TEXT READABILITY */}
+        <div className="absolute inset-0 bg-gradient-to-b from-black/20 via-black/5 to-black/25" />
 
-        {/* Brand color ambient lighting */}
+        {/* ENHANCED BRAND AMBIENT LIGHTING */}
         <div
           className="absolute inset-0"
           style={{
             background:
-              "radial-gradient(ellipse at 75% 20%, hsl(var(--brand-start) / 0.16), transparent 55%), radial-gradient(ellipse at 15% 85%, hsl(var(--brand-end) / 0.14), transparent 50%)",
+              "radial-gradient(ellipse at 75% 20%, hsl(var(--brand-start) / 0.22), transparent 55%), radial-gradient(ellipse at 15% 85%, hsl(var(--brand-end) / 0.20), transparent 50%)",
           }}
         />
       </div>
@@ -153,7 +151,6 @@ export default function Hero() {
       {/* MAIN CONTENT */}
       <main className="relative z-10 flex min-h-[100svh] items-center">
         <div className="mx-auto w-full max-w-7xl px-5 py-28 text-center sm:px-8 md:py-32 lg:py-40">
-
           <div className="mx-auto max-w-4xl">
 
             {/* LOGO */}
@@ -163,13 +160,7 @@ export default function Hero() {
               transition={{ duration: 0.8 }}
               className="mb-8 flex justify-center"
             >
-              {/* <img
-                src="https://hebbkx1anhila5yf.public.blob.vercel-storage.com/hhhh2.PNG-ZNPrnomxqafuPbE3PtYjskiGBRrvnQ.png"
-                alt="Ascendio Logo"
-                width={120}
-                height={48}
-                className="h-12 w-auto object-contain opacity-100 drop-shadow-lg"
-              /> */}
+              {/* Add your logo here */}
             </motion.div>
 
             {/* HEADLINE */}

@@ -1,339 +1,538 @@
-"use client"
 
-import type React from "react"
+"use client";
 
-import { useEffect, useMemo, useRef, useState } from "react"
-import { motion } from "framer-motion"
-import { gsap } from "gsap"
-import { ScrollTrigger } from "gsap/ScrollTrigger"
-import Lenis from "@studio-freight/lenis"
-import { Target, Users, Lightbulb, Heart, Award, Globe, Zap, CheckCircle, Building, Calendar, Shield } from "lucide-react"
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { motion, useReducedMotion } from "framer-motion";
+import { gsap } from "gsap";
+import { ScrollTrigger } from "gsap/ScrollTrigger";
+import Lenis from "@studio-freight/lenis";
+import {
+  Target,
+  Users,
+  Lightbulb,
+  Heart,
+  Award,
+  Globe,
+  Zap,
+  CheckCircle,
+  Building,
+  Calendar,
+  Shield,
+} from "lucide-react";
 
-gsap.registerPlugin(ScrollTrigger)
+gsap.registerPlugin(ScrollTrigger);
 
-type HSL = { h: number; s: number; l: number }
+type HSL = {
+  h: number;
+  s: number;
+  l: number;
+};
 
-// ---- Color helpers ----
+type ValueItem = {
+  icon: React.ElementType;
+  title: string;
+  description: string;
+  image: string;
+  color: string;
+};
+
+// ---------------------------------------------
+// COLOR UTILITIES
+// ---------------------------------------------
+
 function rgbToHsl(r: number, g: number, b: number): HSL {
-  r /= 255
-  g /= 255
-  b /= 255
-  const max = Math.max(r, g, b)
-  const min = Math.min(r, g, b)
-  let h = 0
-  let s = 0
-  const l = (max + min) / 2
+  r /= 255;
+  g /= 255;
+  b /= 255;
+
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+
+  let h = 0;
+  let s = 0;
+  const l = (max + min) / 2;
+
   if (max !== min) {
-    const d = max - min
-    s = l > 0.5 ? d / (2 - max - min) : d / (max + min)
+    const d = max - min;
+
+    s = l > 0.5
+      ? d / (2 - max - min)
+      : d / (max + min);
+
     switch (max) {
       case r:
-        h = (g - b) / d + (g < b ? 6 : 0)
-        break
+        h = (g - b) / d + (g < b ? 6 : 0);
+        break;
       case g:
-        h = (b - r) / d + 2
-        break
+        h = (b - r) / d + 2;
+        break;
       default:
-        h = (r - g) / d + 4
+        h = (r - g) / d + 4;
     }
-    h /= 6
+
+    h /= 6;
   }
-  return { h: h * 360, s: s * 100, l: l * 100 }
+
+  return {
+    h: h * 360,
+    s: s * 100,
+    l: l * 100,
+  };
 }
+
 function hslToString(hsl: HSL): string {
-  return `${Math.round(hsl.h)} ${Math.round(hsl.s)}% ${Math.round(hsl.l)}%`
+  return `${Math.round(hsl.h)} ${Math.round(hsl.s)}% ${Math.round(hsl.l)}%`;
 }
 
-// Extract two main colors from the logo
-async function extractPaletteFromImage(src: string): Promise<{ primary: HSL; secondary: HSL } | null> {
+// ---------------------------------------------
+// LOGO COLOR EXTRACTION
+// ---------------------------------------------
+
+async function extractPaletteFromImage(
+  src: string
+): Promise<{ primary: HSL; secondary: HSL } | null> {
   try {
-    const img = new Image()
-    img.crossOrigin = "anonymous"
-    img.decoding = "async"
-    const p = new Promise<HTMLImageElement>((resolve, reject) => {
-      img.onload = () => resolve(img)
-      img.onerror = reject
-    })
-    img.src = src
-    const image = await p
+    const img = new Image();
 
-    const canvas = document.createElement("canvas")
-    const ctx = canvas.getContext("2d", { willReadFrequently: true })
-    if (!ctx) return null
+    img.crossOrigin = "anonymous";
+    img.decoding = "async";
 
-    const W = 64
-    const H = Math.max(1, Math.round((image.height / image.width) * W))
-    canvas.width = W
-    canvas.height = H
-    ctx.drawImage(image, 0, 0, W, H)
-    const data = ctx.getImageData(0, 0, W, H).data
+    const imageLoaded = new Promise<HTMLImageElement>(
+      (resolve, reject) => {
+        img.onload = () => resolve(img);
+        img.onerror = reject;
+      }
+    );
 
-    const bins = new Map<number, { count: number; r: number; g: number; b: number }>()
-    for (let i = 0; i < data.length; i += 4) {
-      const a = data[i + 3]
-      if (a < 180) continue
-      const r = data[i]
-      const g = data[i + 1]
-      const b = data[i + 2]
-      const max = Math.max(r, g, b)
-      const min = Math.min(r, g, b)
-      if (max < 40 || min > 230) continue // ignore near-black/near-white
-      const R = r >> 4
-      const G = g >> 4
-      const B = b >> 4
-      const key = (R << 8) | (G << 4) | B
-      const ex = bins.get(key)
-      if (ex) {
-        ex.count++
-        ex.r += r
-        ex.g += g
-        ex.b += b
+    img.src = src;
+
+    const image = await imageLoaded;
+
+    const canvas = document.createElement("canvas");
+    const ctx = canvas.getContext("2d", {
+      willReadFrequently: true,
+    });
+
+    if (!ctx) return null;
+
+    const width = 64;
+    const height = Math.max(
+      1,
+      Math.round((image.height / image.width) * width)
+    );
+
+    canvas.width = width;
+    canvas.height = height;
+
+    ctx.drawImage(image, 0, 0, width, height);
+
+    const pixels = ctx.getImageData(
+      0,
+      0,
+      width,
+      height
+    ).data;
+
+    const bins = new Map<
+      number,
+      { count: number; r: number; g: number; b: number }
+    >();
+
+    for (let i = 0; i < pixels.length; i += 4) {
+      const alpha = pixels[i + 3];
+
+      if (alpha < 180) continue;
+
+      const r = pixels[i];
+      const g = pixels[i + 1];
+      const b = pixels[i + 2];
+
+      const max = Math.max(r, g, b);
+      const min = Math.min(r, g, b);
+
+      if (max < 40 || min > 230) continue;
+
+      const key =
+        ((r >> 4) << 8) |
+        ((g >> 4) << 4) |
+        (b >> 4);
+
+      const existing = bins.get(key);
+
+      if (existing) {
+        existing.count++;
+        existing.r += r;
+        existing.g += g;
+        existing.b += b;
       } else {
-        bins.set(key, { count: 1, r, g, b })
+        bins.set(key, {
+          count: 1,
+          r,
+          g,
+          b,
+        });
       }
     }
-    if (bins.size === 0) return null
 
-    const top = [...bins.values()]
+    if (bins.size === 0) return null;
+
+    const colors = [...bins.values()]
       .sort((a, b) => b.count - a.count)
       .slice(0, 12)
-      .map((v) => {
-        const r = v.r / v.count
-        const g = v.g / v.count
-        const b = v.b / v.count
-        return { count: v.count, hsl: rgbToHsl(r, g, b) }
-      })
+      .map((item) => ({
+        count: item.count,
+        hsl: rgbToHsl(
+          item.r / item.count,
+          item.g / item.count,
+          item.b / item.count
+        ),
+      }));
 
-    // vibrant-ish primary
-    let primary = top[0].hsl
-    let best = Number.NEGATIVE_INFINITY
-    for (const t of top) {
-      const s = t.hsl.s
-      const l = t.hsl.l
-      const score = s * 1.2 - Math.abs(l - 50) * 0.8 + t.count * 0.02
-      if (score > best) {
-        best = score
-        primary = t.hsl
+    let primary = colors[0].hsl;
+    let bestScore = Number.NEGATIVE_INFINITY;
+
+    for (const color of colors) {
+      const score =
+        color.hsl.s * 1.2 -
+        Math.abs(color.hsl.l - 50) * 0.8 +
+        color.count * 0.02;
+
+      if (score > bestScore) {
+        bestScore = score;
+        primary = color.hsl;
       }
     }
-    // distinct secondary
-    const distanceH = (h1: number, h2: number) => {
-      const d = Math.abs(h1 - h2)
-      return Math.min(d, 360 - d)
-    }
-    let secondary = top[0].hsl
-    best = Number.NEGATIVE_INFINITY
-    for (const t of top) {
-      const dH = distanceH(t.hsl.h, primary.h)
-      const lC = 100 - Math.abs(t.hsl.l - primary.l)
-      const score = dH * 1.2 + t.hsl.s * 0.3 + lC * 0.2
-      if (dH > 18 && score > best) {
-        best = score
-        secondary = t.hsl
+
+    const hueDistance = (a: number, b: number) => {
+      const distance = Math.abs(a - b);
+      return Math.min(distance, 360 - distance);
+    };
+
+    let secondary = colors[0].hsl;
+    bestScore = Number.NEGATIVE_INFINITY;
+
+    for (const color of colors) {
+      const distance = hueDistance(
+        color.hsl.h,
+        primary.h
+      );
+
+      const score =
+        distance * 1.2 +
+        color.hsl.s * 0.3;
+
+      if (distance > 18 && score > bestScore) {
+        bestScore = score;
+        secondary = color.hsl;
       }
     }
-    const normalize = (c: HSL): HSL => ({
-      h: (c.h + 360) % 360,
-      s: Math.max(35, Math.min(90, c.s)),
-      l: Math.max(28, Math.min(72, c.l)),
-    })
-    return { primary: normalize(primary), secondary: normalize(secondary) }
+
+    const normalize = (color: HSL): HSL => ({
+      h: (color.h + 360) % 360,
+      s: Math.max(35, Math.min(90, color.s)),
+      l: Math.max(28, Math.min(72, color.l)),
+    });
+
+    return {
+      primary: normalize(primary),
+      secondary: normalize(secondary),
+    };
   } catch {
-    return null
+    return null;
   }
 }
 
-const LOGO_SRC = "/AAAAAA.PNG" // replace if your logo path differs
+// Update this path if your logo has a different filename.
+const LOGO_SRC = "/AAAAAA.PNG";
+
+// ---------------------------------------------
+// MAIN ABOUT COMPONENT
+// ---------------------------------------------
 
 export default function About() {
-  const sectionRef = useRef<HTMLDivElement>(null)
-  const [hoveredCard, setHoveredCard] = useState<number | null>(null)
-  const lenisRef = useRef<Lenis | null>(null)
-  const tickerFnRef = useRef<((time: number) => void) | null>(null)
+  const sectionRef = useRef<HTMLElement | null>(null);
+  const lenisRef = useRef<Lenis | null>(null);
+  const tickerRef = useRef<((time: number) => void) | null>(null);
 
-  // Brand color state (fallback emerald/teal)
-  const [brandPrimary, setBrandPrimary] = useState<string>("160 84% 39%")
-  const [brandSecondary, setBrandSecondary] = useState<string>("173 80% 40%")
+  const shouldReduceMotion = useReducedMotion();
 
-  // Extract palette from logo
+  const [brandPrimary, setBrandPrimary] =
+    useState("160 84% 39%");
+
+  const [brandSecondary, setBrandSecondary] =
+    useState("173 80% 40%");
+
+  // -------------------------------------------
+  // BRAND COLORS
+  // -------------------------------------------
+
   useEffect(() => {
-    let mounted = true
-    extractPaletteFromImage(LOGO_SRC).then((pal) => {
-      if (!mounted || !pal) return
-      setBrandPrimary(hslToString(pal.primary))
-      setBrandSecondary(hslToString(pal.secondary))
-    })
-    return () => {
-      mounted = false
-    }
-  }, [])
+    let mounted = true;
 
-  // Initialize Lenis + GSAP triggers
-  useEffect(() => {
-    lenisRef.current = new Lenis({
-      duration: 1.2,
-      easing: (t: number) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
-      smoothWheel: true,
-    })
-    lenisRef.current.on("scroll", ScrollTrigger.update)
+    extractPaletteFromImage(LOGO_SRC).then((palette) => {
+      if (!mounted || !palette) return;
 
-    const tickerFn = (time: number) => {
-      lenisRef.current?.raf(time * 1000)
-    }
-    tickerFnRef.current = tickerFn
-    gsap.ticker.add(tickerFn)
-    gsap.ticker.lagSmoothing(0)
-
-    const ctx = gsap.context(() => {
-      // cards
-      gsap.fromTo(
-        ".about-card",
-        { y: 120, opacity: 0, scale: 0.8, rotationY: 25 },
-        {
-          y: 0,
-          opacity: 1,
-          scale: 1,
-          rotationY: 0,
-          duration: 1.5,
-          stagger: 0.2,
-          ease: "power4.out",
-          scrollTrigger: {
-            trigger: ".values-grid",
-            start: "top 85%",
-            end: "bottom 15%",
-            toggleActions: "play none none reverse",
-          },
-        },
-      )
-      // stats
-      gsap.fromTo(
-        ".stat-card",
-        { y: 80, opacity: 0, scale: 0.9 },
-        {
-          y: 0,
-          opacity: 1,
-          scale: 1,
-          duration: 1,
-          stagger: 0.1,
-          ease: "power3.out",
-          scrollTrigger: {
-            trigger: ".stats-section",
-            start: "top 80%",
-            toggleActions: "play none none reverse",
-          },
-        },
-      )
-      // mission/intro
-      gsap.fromTo(
-        ".mission-content",
-        { x: -80, opacity: 0 },
-        {
-          x: 0,
-          opacity: 1,
-          duration: 1.2,
-          ease: "power3.out",
-          scrollTrigger: { trigger: ".mission-section", start: "top 75%", toggleActions: "play none none reverse" },
-        },
-      )
-      gsap.fromTo(
-        ".company-info",
-        { x: 80, opacity: 0, scale: 0.9, rotationY: -15 },
-        {
-          x: 0,
-          opacity: 1,
-          scale: 1,
-          rotationY: 0,
-          duration: 1.2,
-          ease: "power3.out",
-          scrollTrigger: { trigger: ".mission-section", start: "top 75%", toggleActions: "play none none reverse" },
-        },
-      )
-      gsap.fromTo(
-        ".achievement-item",
-        { x: -30, opacity: 0 },
-        {
-          x: 0,
-          opacity: 1,
-          duration: 0.8,
-          stagger: 0.1,
-          ease: "power2.out",
-          scrollTrigger: { trigger: ".achievements-list", start: "top 80%", toggleActions: "play none none reverse" },
-        },
-      )
-      gsap.fromTo(
-        ".stat-number",
-        { textContent: 0 },
-        {
-          textContent: (i, target: any) => target.getAttribute("data-value"),
-          duration: 2.5,
-          ease: "power2.out",
-          snap: { textContent: 1 },
-          scrollTrigger: { trigger: ".stats-section", start: "top 70%", toggleActions: "play none none none" },
-        },
-      )
-    }, sectionRef)
+      setBrandPrimary(hslToString(palette.primary));
+      setBrandSecondary(hslToString(palette.secondary));
+    });
 
     return () => {
-      ctx.revert()
-      if (tickerFnRef.current) gsap.ticker.remove(tickerFnRef.current)
-      lenisRef.current?.destroy()
-    }
-  }, [])
+      mounted = false;
+    };
+  }, []);
 
   const brandStyle = useMemo(
     () =>
       ({
-        ["--brand-primary" as any]: brandPrimary,
-        ["--brand-secondary" as any]: brandSecondary,
+        "--brand-primary": brandPrimary,
+        "--brand-secondary": brandSecondary,
       }) as React.CSSProperties,
-    [brandPrimary, brandSecondary],
-  )
+    [brandPrimary, brandSecondary]
+  );
 
-  const values = [
+  // -------------------------------------------
+  // SMOOTH SCROLL + GSAP ANIMATIONS
+  // -------------------------------------------
+
+  useEffect(() => {
+    if (shouldReduceMotion) return;
+
+    const lenis = new Lenis({
+      duration: 1.1,
+      easing: (t: number) =>
+        Math.min(1, 1.001 - Math.pow(2, -10 * t)),
+      smoothWheel: true,
+    });
+
+    lenisRef.current = lenis;
+
+    lenis.on("scroll", ScrollTrigger.update);
+
+    const ticker = (time: number) => {
+      lenis.raf(time * 1000);
+    };
+
+    tickerRef.current = ticker;
+
+    gsap.ticker.add(ticker);
+
+    const context = gsap.context(() => {
+      // Value cards
+      gsap.fromTo(
+        ".about-card",
+        {
+          y: 45,
+          opacity: 0,
+        },
+        {
+          y: 0,
+          opacity: 1,
+          duration: 0.85,
+          stagger: 0.12,
+          ease: "power3.out",
+          scrollTrigger: {
+            trigger: ".values-grid",
+            start: "top 85%",
+            toggleActions: "play none none reverse",
+          },
+        }
+      );
+
+      // Statistics
+      gsap.fromTo(
+        ".stat-card",
+        {
+          y: 45,
+          opacity: 0,
+        },
+        {
+          y: 0,
+          opacity: 1,
+          duration: 0.8,
+          stagger: 0.1,
+          ease: "power3.out",
+          scrollTrigger: {
+            trigger: ".stats-section",
+            start: "top 85%",
+            toggleActions: "play none none reverse",
+          },
+        }
+      );
+
+      // Mission section
+      gsap.fromTo(
+        ".mission-content",
+        {
+          x: -45,
+          opacity: 0,
+        },
+        {
+          x: 0,
+          opacity: 1,
+          duration: 1,
+          ease: "power3.out",
+          scrollTrigger: {
+            trigger: ".mission-section",
+            start: "top 80%",
+            toggleActions: "play none none reverse",
+          },
+        }
+      );
+
+      // Company card
+      gsap.fromTo(
+        ".company-info",
+        {
+          x: 45,
+          opacity: 0,
+        },
+        {
+          x: 0,
+          opacity: 1,
+          duration: 1,
+          ease: "power3.out",
+          scrollTrigger: {
+            trigger: ".mission-section",
+            start: "top 80%",
+            toggleActions: "play none none reverse",
+          },
+        }
+      );
+
+      // Achievement list
+      gsap.fromTo(
+        ".achievement-item",
+        {
+          x: -25,
+          opacity: 0,
+        },
+        {
+          x: 0,
+          opacity: 1,
+          duration: 0.7,
+          stagger: 0.1,
+          ease: "power2.out",
+          scrollTrigger: {
+            trigger: ".achievements-list",
+            start: "top 85%",
+            toggleActions: "play none none reverse",
+          },
+        }
+      );
+
+      // Number counter
+      gsap.fromTo(
+        ".stat-number",
+        {
+          textContent: 0,
+        },
+        {
+          textContent: (index, target) =>
+            target.getAttribute("data-value") || "0",
+          duration: 2,
+          ease: "power2.out",
+          snap: {
+            textContent: 1,
+          },
+          scrollTrigger: {
+            trigger: ".stats-section",
+            start: "top 75%",
+            toggleActions: "play none none none",
+          },
+        }
+      );
+    }, sectionRef);
+
+    return () => {
+      context.revert();
+
+      if (tickerRef.current) {
+        gsap.ticker.remove(tickerRef.current);
+      }
+
+      lenis.destroy();
+      lenisRef.current = null;
+      tickerRef.current = null;
+    };
+  }, [shouldReduceMotion]);
+
+  // -------------------------------------------
+  // VALUES
+  // -------------------------------------------
+
+  const values: ValueItem[] = [
     {
       icon: Target,
       title: "Expertise",
-      description: "A team of experienced professionals ensures delivery of high-quality, industry-specific solutions.",
-      color: "from-[hsl(var(--brand-primary))] to-[hsl(var(--brand-secondary))]",
-      bgColor: "bg-white",
-      image:
-        "https://images.pexels.com/photos/159298/gears-cogs-machine-machinery-159298.jpeg?auto=compress&cs=tinysrgb&w=800&h=600&fit=crop",
+      description:
+        "A team of experienced professionals ensures delivery of high-quality, industry-specific solutions.",
+      color:
+        "from-[hsl(var(--brand-primary))] to-[hsl(var(--brand-secondary))]",
+      image: "/public/Integrated Infrastructure Engineering Panorama.png",
     },
     {
       icon: Users,
       title: "Reliability",
-      description: "Known for timely execution and precise solutions that meet and exceed client expectations.",
-      color: "from-[hsl(var(--brand-primary))] to-[hsl(var(--brand-secondary))]",
-      bgColor: "bg-white",
-      image:
-        "https://images.pexels.com/photos/1108101/pexels-photo-1108101.jpeg?auto=compress&cs=tinysrgb&w=800&h=600&fit=crop",
+      description:
+        "Known for timely execution and precise solutions that meet and exceed client expectations.",
+      color:
+        "from-[hsl(var(--brand-primary))] to-[hsl(var(--brand-secondary))]",
+      image: "/Solar Farm Construction in Action.png",
     },
     {
       icon: Lightbulb,
       title: "Innovation",
-      description: "Constantly evolving with cutting-edge technology to provide future-ready solutions.",
-      color: "from-[hsl(var(--brand-primary))] to-[hsl(var(--brand-secondary))]",
-      bgColor: "bg-white",
-      image:
-        "https://images.pexels.com/photos/162553/keys-workshop-mechanic-tools-162553.jpeg?auto=compress&cs=tinysrgb&w=800&h=600&fit=crop",
+      description:
+        "Constantly evolving with cutting-edge technology to provide future-ready solutions.",
+      color:
+        "from-[hsl(var(--brand-primary))] to-[hsl(var(--brand-secondary))]",
+      image: "/Solar Sunrise Over a Photovoltaic Field.png",
     },
     {
       icon: Heart,
       title: "Customer-Centric",
-      description: "Focused on understanding and adapting to each client's unique needs and requirements.",
-      color: "from-[hsl(var(--brand-primary))] to-[hsl(var(--brand-secondary))]",
-      bgColor: "bg-white",
-      image:
-        "https://images.pexels.com/photos/236722/pexels-photo-236722.jpeg?auto=compress&cs=tinysrgb&w=800&h=600&fit=crop",
+      description:
+        "Focused on understanding and adapting to each client's unique needs and requirements.",
+      color:
+        "from-[hsl(var(--brand-primary))] to-[hsl(var(--brand-secondary))]",
+      image: "/Solar-Powered Street Lighting System.png",
     },
-  ]
+  ];
+
+  // -------------------------------------------
+  // STATISTICS
+  // -------------------------------------------
 
   const stats = [
-    { number: 2, label: "Projects Completed", suffix: "+", icon: Building },
-    { number: 20, label: "Expert Team Members", suffix: "+", icon: Users },
-    { number: 5, label: "Years of Excellence", suffix: "", icon: Calendar },
-    { number: 2, label: "Client Satisfaction", suffix: "%", icon: Award },
-  ]
+    {
+      number: 2,
+      label: "Projects Completed",
+      suffix: "+",
+      icon: Building,
+    },
+    {
+      number: 20,
+      label: "Expert Team Members",
+      suffix: "+",
+      icon: Users,
+    },
+    {
+      number: 5,
+      label: "Years of Excellence",
+      suffix: "",
+      icon: Calendar,
+    },
+    {
+      number: 2,
+      label: "Client Satisfaction",
+      suffix: "%",
+      icon: Award,
+    },
+  ];
+
+  // -------------------------------------------
+  // ACHIEVEMENTS
+  // -------------------------------------------
 
   const achievements = [
     "Turnkey EPC Projects up to 400kV",
@@ -342,388 +541,422 @@ export default function About() {
     "ISO certified processes",
     "24/7 technical support",
     "Pan-India service network",
-  ]
+  ];
+
+  // -------------------------------------------
+  // COMPONENT UI
+  // -------------------------------------------
 
   return (
     <section
       id="about"
       ref={sectionRef}
-      className="py-20 relative overflow-hidden"
+      className="relative overflow-hidden py-20"
       style={{
         ...brandStyle,
-        // Softer brand-tinted background for better content contrast
-        background: `linear-gradient(135deg, hsl(${brandPrimary} / 0.06) 0%, hsl(${brandSecondary} / 0.12) 100%)`,
+        background: `linear-gradient(135deg, hsl(${brandPrimary} / 0.06), hsl(${brandSecondary} / 0.12))`,
       }}
     >
-      <div className="container mx-auto px-6 relative z-10">
-        {/* Header Section */}
-        <div className="text-center mb-20">
+      <div className="container relative z-10 mx-auto px-5 sm:px-6">
+
+        {/* HEADER */}
+        <div className="mb-16 text-center md:mb-20">
           <motion.div
-            initial={{ opacity: 0, scale: 0.8 }}
+            initial={{ opacity: 0, scale: 0.9 }}
             whileInView={{ opacity: 1, scale: 1 }}
-            transition={{ duration: 0.8, type: "spring", bounce: 0.4 }}
-            className="inline-block mb-6"
+            viewport={{ once: true }}
+            transition={{ duration: 0.7 }}
+            className="mb-6 inline-block"
           >
-            <span className="px-6 py-3 text-white text-sm font-semibold rounded-full shadow-lg backdrop-blur-sm bg-[linear-gradient(90deg,hsl(var(--brand-primary)),hsl(var(--brand-secondary)))]">
-              {"About Our Company"}
+            <span className="rounded-full bg-[linear-gradient(90deg,hsl(var(--brand-primary)),hsl(var(--brand-secondary)))] px-6 py-3 text-sm font-semibold text-white shadow-lg">
+              About Our Company
             </span>
           </motion.div>
+
           <motion.h2
-            initial={{ opacity: 0, y: 30 }}
+            initial={{ opacity: 0, y: 25 }}
             whileInView={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.8 }}
-            className="text-5xl md:text-7xl font-bold text-gray-800 mb-8"
+            viewport={{ once: true }}
+            transition={{ duration: 0.7 }}
+            className="mb-6 text-4xl font-bold text-gray-800 sm:text-5xl md:text-7xl"
           >
-            {"About Ascendio"}
+            About Ascendio
           </motion.h2>
+
           <motion.p
-            initial={{ opacity: 0, y: 30 }}
+            initial={{ opacity: 0, y: 25 }}
             whileInView={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.8, delay: 0.2 }}
-            className="text-xl text-gray-700 max-w-4xl mx-auto leading-relaxed"
+            viewport={{ once: true }}
+            transition={{ duration: 0.7, delay: 0.15 }}
+            className="mx-auto max-w-4xl text-base leading-relaxed text-gray-700 sm:text-lg md:text-xl"
           >
-            {
-              "Ascendio Private Limited is a dynamic and future-focused company that delivers premium engineering, supply, and project solutions across multiple industrial domains."
-            }
+            Ascendio Private Limited is a dynamic and future-focused
+            company that delivers premium engineering, supply, and
+            project solutions across multiple industrial domains.
           </motion.p>
         </div>
 
-        {/* Hero Image Section - clearer image, lighter overlay */}
-        <div className="mb-20">
+        {/* HERO IMAGE */}
+        <div className="mb-16 md:mb-20">
           <motion.div
-            initial={{ opacity: 0, scale: 0.95 }}
+            initial={{ opacity: 0, scale: 0.97 }}
             whileInView={{ opacity: 1, scale: 1 }}
+            viewport={{ once: true }}
             transition={{ duration: 0.8 }}
-            className="relative h-64 md:h-80 rounded-3xl overflow-hidden shadow-2xl"
+            className="relative h-64 overflow-hidden rounded-3xl shadow-2xl sm:h-80"
           >
             <img
-              src="https://images.pexels.com/photos/159298/gears-cogs-machine-machinery-159298.jpeg?auto=compress&cs=tinysrgb&w=1920&h=800&fit=crop"
-              alt="Engineering Background"
-              className="w-full h-full object-cover"
+              src="/Solar Farm Construction in Action.png"
+              alt="Solar farm engineering and construction"
+              loading="eager"
+              decoding="async"
+              fetchPriority="high"
+              className="h-full w-full object-cover object-center brightness-105 contrast-105 saturate-110"
             />
-            {/* Reduce overlay opacity for clarity */}
+
             <div
               className="absolute inset-0"
               style={{
-                background: `linear-gradient(90deg, hsl(${brandPrimary} / 0.18), hsl(${brandSecondary} / 0.18))`,
+                background: `linear-gradient(90deg, hsl(${brandPrimary} / 0.12), hsl(${brandSecondary} / 0.08))`,
               }}
             />
-            <div className="absolute inset-0 flex items-center justify-center">
-              <motion.div
-                initial={{ opacity: 0, y: 30 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.8, delay: 0.2 }}
-                className="text-center text-white"
-              >
-                <h3 className="text-3xl md:text-5xl font-bold mb-4 drop-shadow-[0_2px_8px_rgba(0,0,0,0.35)]">
-                  {"Engineering Excellence"}
+
+            <div className="absolute inset-0 flex items-center justify-center px-4 text-center">
+              <div className="text-white">
+                <h3 className="mb-4 text-3xl font-bold drop-shadow-lg sm:text-4xl md:text-5xl">
+                  Engineering Excellence
                 </h3>
-                <p className="text-lg md:text-xl drop-shadow-[0_2px_6px_rgba(0,0,0,0.35)]">
-                  {"Delivering innovative solutions across industries"}
+                <p className="text-base drop-shadow-md sm:text-lg md:text-xl">
+                  Delivering innovative solutions across industries
                 </p>
-              </motion.div>
+              </div>
             </div>
           </motion.div>
         </div>
 
-        {/* Stats Section */}
-        <div className="stats-section mb-20">
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
+        {/* STATISTICS */}
+        <div className="stats-section mb-16 md:mb-20">
+          <div className="grid grid-cols-2 gap-4 md:grid-cols-4 md:gap-6">
             {stats.map((stat, index) => {
-              const IconComponent = stat.icon
+              const Icon = stat.icon;
+
               return (
                 <motion.div
-                  key={index}
-                  className="stat-card text-center"
-                  initial={{ opacity: 0, y: 50 }}
+                  key={stat.label}
+                  className="stat-card h-full"
+                  initial={{ opacity: 0, y: 25 }}
                   whileInView={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.6, delay: index * 0.1 }}
+                  viewport={{ once: true }}
+                  transition={{
+                    duration: 0.6,
+                    delay: index * 0.08,
+                  }}
                 >
-                  <div className="bg-white rounded-2xl p-6 shadow-lg hover:shadow-xl transition-all duration-500 border border-[hsl(var(--brand-secondary))]/50 group hover:bg-[hsl(var(--brand-secondary))]/20">
-                    <motion.div
-                      className="w-12 h-12 mx-auto mb-4 rounded-xl flex items-center justify-center bg-[linear-gradient(90deg,hsl(var(--brand-primary)),hsl(var(--brand-secondary)))]"
-                      whileHover={{ scale: 1.1, rotate: 5 }}
-                      transition={{ duration: 0.3 }}
-                    >
-                      <IconComponent className="w-6 h-6 text-white" />
-                    </motion.div>
-                    <div className="text-4xl font-bold text-gray-800 mb-2">
-                      <span className="stat-number" data-value={stat.number}>
-                        {"0"}
+                  <div className="group flex h-full flex-col items-center rounded-2xl border border-[hsl(var(--brand-secondary))]/40 bg-white p-5 text-center shadow-md transition-all duration-300 hover:-translate-y-1 hover:shadow-xl sm:p-6">
+                    <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-[linear-gradient(90deg,hsl(var(--brand-primary)),hsl(var(--brand-secondary)))]">
+                      <Icon className="h-6 w-6 text-white" />
+                    </div>
+
+                    <div className="mb-2 text-3xl font-bold text-gray-800 sm:text-4xl">
+                      <span
+                        className="stat-number"
+                        data-value={stat.number}
+                      >
+                        0
                       </span>
                       {stat.suffix}
                     </div>
-                    <div className="text-gray-600 font-medium text-sm">{stat.label}</div>
+
+                    <p className="text-sm font-medium text-gray-600">
+                      {stat.label}
+                    </p>
                   </div>
                 </motion.div>
-              )
+              );
             })}
           </div>
         </div>
 
-        {/* Values Section with Images - clearer imagery */}
-        <div className="values-grid grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8 mb-20">
-          {values.map((value, index) => {
-            const Icon = value.icon
-            const isHovered = hoveredCard === index
+        {/* VALUES GRID - ALL FOUR CARDS SAME SIZE */}
+        <div className="values-grid mb-16 grid grid-cols-1 items-stretch gap-6 sm:grid-cols-2 xl:grid-cols-4 lg:gap-7 md:mb-20">
+          {values.map((value) => {
+            const Icon = value.icon;
+
             return (
-              <motion.div
-                key={index}
-                className="about-card group relative"
-                whileHover={{ y: -12, rotateY: 4 }}
-                onHoverStart={() => setHoveredCard(index)}
-                onHoverEnd={() => setHoveredCard(null)}
-                style={{ perspective: 1000 }}
+              <motion.article
+                key={value.title}
+                className="about-card group flex h-full min-w-0"
+                whileHover={
+                  shouldReduceMotion
+                    ? undefined
+                    : { y: -6 }
+                }
+                transition={{
+                  duration: 0.35,
+                  ease: "easeOut",
+                }}
               >
-                <div className="relative overflow-hidden rounded-2xl bg-white shadow-lg hover:shadow-2xl transition-all duration-700 border border-[hsl(var(--brand-secondary))]/60 hover:border-[hsl(var(--brand-primary))]">
-                  {/* Image Section */}
-                  <div className="relative h-48 overflow-hidden">
+                <div className="relative flex h-full w-full flex-col overflow-hidden rounded-2xl border border-[hsl(var(--brand-secondary))]/50 bg-white shadow-[0_8px_28px_rgba(15,23,42,0.08)] transition-all duration-500 group-hover:border-[hsl(var(--brand-primary))]/70 group-hover:shadow-[0_18px_42px_rgba(15,23,42,0.14)]">
+
+                  {/* IMAGE - FIXED HEIGHT */}
+                  <div className="relative h-52 w-full shrink-0 overflow-hidden bg-slate-100 sm:h-56">
                     <img
-                      src={value.image || "/placeholder.svg?height=192&width=384&query=value-image"}
-                      alt={value.title}
-                      className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
+                      src={value.image}
+                      alt={`${value.title} - Ascendio engineering`}
+                      loading="lazy"
+                      decoding="async"
+                      className="h-full w-full object-cover object-center brightness-105 contrast-105 saturate-110 transition-transform duration-700 ease-out group-hover:scale-105"
                     />
-                    {/* Lighter overlay for better clarity */}
+
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/30 via-transparent to-transparent" />
+
+                    {/* ICON */}
                     <div
-                      className="absolute inset-0"
-                      style={{
-                        background: `linear-gradient(0deg, rgba(0,0,0,0.28) 0%, rgba(0,0,0,0.0) 60%)`,
-                      }}
-                    />
-                    {/* Icon overlay on image */}
-                    <motion.div
-                      className={`absolute top-4 left-4 w-12 h-12 rounded-xl bg-gradient-to-r ${value.color} flex items-center justify-center shadow-lg backdrop-blur-sm`}
-                      whileHover={{ scale: 1.1, rotate: 5 }}
-                      transition={{ duration: 0.3 }}
+                      className={`absolute left-5 top-5 flex h-14 w-14 items-center justify-center rounded-xl bg-gradient-to-r ${value.color} shadow-lg`}
                     >
-                      <Icon className="h-6 w-6 text-white" />
-                    </motion.div>
+                      <Icon className="h-7 w-7 text-white" />
+                    </div>
                   </div>
-                  {/* Content Section */}
-                  <div className="p-6">
-                    <h3 className="text-xl font-bold text-gray-800 mb-3">{value.title}</h3>
-                    <p className="text-gray-700 leading-relaxed text-sm">{value.description}</p>
+
+                  {/* CONTENT - FLEXIBLE EQUAL HEIGHT */}
+                  <div className="flex flex-1 flex-col p-6">
+                    <h3 className="mb-3 min-h-[56px] text-xl font-bold leading-7 text-gray-800">
+                      {value.title}
+                    </h3>
+
+                    <p className="flex-1 text-sm leading-7 text-gray-600">
+                      {value.description}
+                    </p>
                   </div>
-                  {/* Hover Border Effect */}
+
+                  {/* BOTTOM ACCENT */}
                   <div
-                    className={`absolute inset-0 rounded-2xl bg-gradient-to-r ${value.color} opacity-0 group-hover:opacity-10 transition-opacity duration-500 pointer-events-none`}
+                    className={`h-1 w-full shrink-0 bg-gradient-to-r ${value.color} opacity-70 transition-opacity duration-300 group-hover:opacity-100`}
                   />
                 </div>
-              </motion.div>
-            )
+              </motion.article>
+            );
           })}
         </div>
 
-        {/* Mission Section */}
-        <div className="mission-section bg-white rounded-3xl p-8 md:p-12 shadow-2xl relative overflow-hidden border border-[hsl(var(--brand-secondary))]/60">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center relative z-10">
-            {/* Mission Content */}
-            <div className="mission-content">
-              <motion.div
-                initial={{ opacity: 0, x: -50 }}
-                whileInView={{ opacity: 1, x: 0 }}
-                transition={{ duration: 0.8 }}
-                className="mb-8"
-              >
-                <span className="inline-flex items-center px-4 py-2 text-white rounded-full text-sm font-semibold mb-4 bg-[linear-gradient(90deg,hsl(var(--brand-primary)),hsl(var(--brand-secondary)))]">
-                  <Award className="w-4 h-4 mr-2" />
-                  {"Our Mission & Vision"}
-                </span>
-              </motion.div>
-              
-              <motion.h3
-                initial={{ opacity: 0, x: -50 }}
-                whileInView={{ opacity: 1, x: 0 }}
-                transition={{ duration: 0.8, delay: 0.1 }}
-                className="text-3xl md:text-4xl font-bold text-gray-800 mb-6 leading-tight"
-              >
-                {"Driving Excellence Through Innovation & Quality"}
-              </motion.h3>
-              
-              <motion.p
-                initial={{ opacity: 0, x: -50 }}
-                whileInView={{ opacity: 1, x: 0 }}
-                transition={{ duration: 0.8, delay: 0.2 }}
-                className="text-lg text-gray-700 mb-8 leading-relaxed border-l-4 border-[hsl(var(--brand-primary))] pl-4 py-2 bg-[hsl(var(--brand-primary))]/5 rounded-r-lg"
-              >
-                {
-                  "To be the premier engineering solutions provider, setting new benchmarks in quality and performance through cutting-edge innovation, unwavering reliability, and exceptional customer satisfaction across all industrial domains."
-                }
-              </motion.p>
+        {/* MISSION AND VISION */}
+        <div className="mission-section relative overflow-hidden rounded-3xl border border-[hsl(var(--brand-secondary))]/50 bg-white p-6 shadow-2xl sm:p-8 md:p-12">
+          <div className="relative z-10 grid grid-cols-1 items-center gap-10 lg:grid-cols-2 lg:gap-12">
 
-              {/* Core Focus Areas */}
-              <motion.div
-                initial={{ opacity: 0, y: 20 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.8, delay: 0.3 }}
-                className="mb-8"
-              >
-                <h4 className="text-xl font-bold text-gray-800 mb-4 flex items-center">
-                  <Target className="w-5 h-5 mr-2 text-[hsl(var(--brand-primary))]" />
+            {/* LEFT CONTENT */}
+            <div className="mission-content">
+              <div className="mb-7">
+                <span className="inline-flex items-center rounded-full bg-[linear-gradient(90deg,hsl(var(--brand-primary)),hsl(var(--brand-secondary)))] px-4 py-2 text-sm font-semibold text-white">
+                  <Award className="mr-2 h-4 w-4" />
+                  Our Mission & Vision
+                </span>
+              </div>
+
+              <h3 className="mb-6 text-3xl font-bold leading-tight text-gray-800 md:text-4xl">
+                Driving Excellence Through Innovation & Quality
+              </h3>
+
+              <p className="mb-8 rounded-r-lg border-l-4 border-[hsl(var(--brand-primary))] bg-[hsl(var(--brand-primary))]/5 py-3 pl-4 text-base leading-relaxed text-gray-700 sm:text-lg">
+                To be the premier engineering solutions provider,
+                setting new benchmarks in quality and performance
+                through cutting-edge innovation, unwavering
+                reliability, and exceptional customer satisfaction
+                across all industrial domains.
+              </p>
+
+              {/* CORE FOCUS */}
+              <div className="mb-8">
+                <h4 className="mb-4 flex items-center text-xl font-bold text-gray-800">
+                  <Target className="mr-2 h-5 w-5 text-[hsl(var(--brand-primary))]" />
                   Core Focus Areas
                 </h4>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div className="flex items-start space-x-3 p-3 bg-[hsl(var(--brand-primary))]/5 rounded-lg">
-                    <Zap className="w-4 h-4 text-[hsl(var(--brand-primary))] mt-1 flex-shrink-0" />
-                    <span className="text-gray-700 text-sm">Electrical & Power Systems</span>
-                  </div>
-                  <div className="flex items-start space-x-3 p-3 bg-[hsl(var(--brand-primary))]/5 rounded-lg">
-                    <Building className="w-4 h-4 text-[hsl(var(--brand-primary))] mt-1 flex-shrink-0" />
-                    <span className="text-gray-700 text-sm">Mechanical Engineering</span>
-                  </div>
-                  <div className="flex items-start space-x-3 p-3 bg-[hsl(var(--brand-primary))]/5 rounded-lg">
-                    <Globe className="w-4 h-4 text-[hsl(var(--brand-primary))] mt-1 flex-shrink-0" />
-                    <span className="text-gray-700 text-sm">Oil & Gas Infrastructure</span>
-                  </div>
-                  <div className="flex items-start space-x-3 p-3 bg-[hsl(var(--brand-primary))]/5 rounded-lg">
-                    <Users className="w-4 h-4 text-[hsl(var(--brand-primary))] mt-1 flex-shrink-0" />
-                    <span className="text-gray-700 text-sm">Industrial Projects</span>
-                  </div>
-                </div>
-              </motion.div>
 
-              {/* Key Differentiators */}
-              <motion.div
-                initial={{ opacity: 0, y: 20 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.8, delay: 0.4 }}
-                className="mb-8"
-              >
-                <h4 className="text-xl font-bold text-gray-800 mb-4 flex items-center">
-                  <Shield className="w-5 h-5 mr-2 text-[hsl(var(--brand-primary))]" />
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  {[
+                    {
+                      icon: Zap,
+                      label: "Electrical & Power Systems",
+                    },
+                    {
+                      icon: Building,
+                      label: "Mechanical Engineering",
+                    },
+                    {
+                      icon: Globe,
+                      label: "Oil & Gas Infrastructure",
+                    },
+                    {
+                      icon: Users,
+                      label: "Industrial Projects",
+                    },
+                  ].map((item) => {
+                    const Icon = item.icon;
+
+                    return (
+                      <div
+                        key={item.label}
+                        className="flex items-start gap-3 rounded-lg bg-[hsl(var(--brand-primary))]/5 p-3"
+                      >
+                        <Icon className="mt-1 h-4 w-4 shrink-0 text-[hsl(var(--brand-primary))]" />
+                        <span className="text-sm text-gray-700">
+                          {item.label}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* WHY CHOOSE US */}
+              <div className="mb-8">
+                <h4 className="mb-4 flex items-center text-xl font-bold text-gray-800">
+                  <Shield className="mr-2 h-5 w-5 text-[hsl(var(--brand-primary))]" />
                   Why Choose Ascendio?
                 </h4>
+
                 <div className="space-y-3">
-                  <div className="flex items-center space-x-3 p-3 bg-gradient-to-r from-white to-[hsl(var(--brand-primary))]/5 rounded-lg border border-[hsl(var(--brand-primary))]/10">
-                    <CheckCircle className="w-4 h-4 text-[hsl(var(--brand-primary))] flex-shrink-0" />
-                    <span className="text-gray-700 text-sm">ISO Certified Quality Processes</span>
-                  </div>
-                  <div className="flex items-center space-x-3 p-3 bg-gradient-to-r from-white to-[hsl(var(--brand-primary))]/5 rounded-lg border border-[hsl(var(--brand-primary))]/10">
-                    <CheckCircle className="w-4 h-4 text-[hsl(var(--brand-primary))] flex-shrink-0" />
-                    <span className="text-gray-700 text-sm">End-to-End Project Lifecycle Support</span>
-                  </div>
-                  <div className="flex items-center space-x-3 p-3 bg-gradient-to-r from-white to-[hsl(var(--brand-primary))]/5 rounded-lg border border-[hsl(var(--brand-primary))]/10">
-                    <CheckCircle className="w-4 h-4 text-[hsl(var(--brand-primary))] flex-shrink-0" />
-                    <span className="text-gray-700 text-sm">24/7 Technical Support & Maintenance</span>
-                  </div>
+                  {[
+                    "ISO Certified Quality Processes",
+                    "End-to-End Project Lifecycle Support",
+                    "24/7 Technical Support & Maintenance",
+                  ].map((item) => (
+                    <div
+                      key={item}
+                      className="flex items-center gap-3 rounded-lg border border-[hsl(var(--brand-primary))]/10 bg-gradient-to-r from-white to-[hsl(var(--brand-primary))]/5 p-3"
+                    >
+                      <CheckCircle className="h-4 w-4 shrink-0 text-[hsl(var(--brand-primary))]" />
+                      <span className="text-sm text-gray-700">
+                        {item}
+                      </span>
+                    </div>
+                  ))}
                 </div>
-              </motion.div>
+              </div>
+
+              {/* ACHIEVEMENTS */}
+              <div className="achievements-list">
+                <h4 className="mb-4 text-xl font-bold text-gray-800">
+                  Our Achievements
+                </h4>
+
+                <div className="space-y-3">
+                  {achievements.map((achievement) => (
+                    <div
+                      key={achievement}
+                      className="achievement-item flex items-center gap-3"
+                    >
+                      <CheckCircle className="h-4 w-4 shrink-0 text-[hsl(var(--brand-primary))]" />
+                      <span className="text-sm text-gray-700">
+                        {achievement}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
             </div>
 
-            {/* Company Info Card */}
+            {/* RIGHT COMPANY CARD */}
             <div className="company-info">
-              <motion.div
-                className="relative rounded-3xl overflow-hidden shadow-2xl"
-                whileHover={{ scale: 1.02 }}
-                transition={{ duration: 0.3 }}
-              >
-                <div className="relative h-96">
+              <div className="relative overflow-hidden rounded-3xl shadow-2xl">
+                <div className="relative min-h-[440px] sm:min-h-[480px]">
+
                   <img
-                    src="https://images.pexels.com/photos/1108101/pexels-photo-1108101.jpeg?auto=compress&cs=tinysrgb&w=800&h=800&fit=crop"
-                    alt="Industrial Excellence"
-                    className="w-full h-full object-cover"
+                    src="https://images.pexels.com/photos/1108101/pexels-photo-1108101.jpeg?auto=compress&cs=tinysrgb&w=1000&h=1000&fit=crop"
+                    alt="Industrial engineering and infrastructure"
+                    loading="lazy"
+                    decoding="async"
+                    className="absolute inset-0 h-full w-full object-cover brightness-105 contrast-105 saturate-110"
                   />
-                  {/* Professional overlay */}
+
                   <div
                     className="absolute inset-0"
                     style={{
-                      background: `linear-gradient(0deg, hsl(${brandPrimary} / 0.75) 0%, hsl(${brandPrimary} / 0.45) 50%, transparent 100%)`,
+                      background: `linear-gradient(0deg, hsl(${brandPrimary} / 0.90) 0%, hsl(${brandPrimary} / 0.45) 48%, transparent 100%)`,
                     }}
                   />
-                  
-                  {/* Content Overlay */}
-                  <div className="absolute inset-0 flex flex-col justify-end p-8 text-white">
-                    <motion.div
-                      className="inline-flex items-center justify-center w-16 h-16 bg-white/20 rounded-full mb-6 backdrop-blur-sm self-center ring-2 ring-white/30"
-                      animate={{ rotate: [0, 360] }}
-                      transition={{ duration: 20, repeat: Number.POSITIVE_INFINITY, ease: "linear" }}
-                    >
-                      <Award className="w-8 h-8 text-white" />
-                    </motion.div>
-                    
+
+                  <div className="absolute inset-0 flex flex-col justify-end p-5 text-white sm:p-8">
+
+                    <div className="mb-6 flex justify-center">
+                      <div className="flex h-16 w-16 items-center justify-center rounded-full bg-white/20 ring-2 ring-white/30 backdrop-blur-sm">
+                        <Award className="h-8 w-8 text-white" />
+                      </div>
+                    </div>
+
                     <div className="text-center">
-                      <motion.h4
-                        className="text-2xl font-bold mb-4 drop-shadow-[0_2px_8px_rgba(0,0,0,0.5)]"
-                        initial={{ opacity: 0, y: 20 }}
-                        whileInView={{ opacity: 1, y: 0 }}
-                        transition={{ duration: 0.6 }}
-                      >
+                      <h4 className="mb-4 text-2xl font-bold drop-shadow-lg sm:text-3xl">
                         Engineering Excellence Since 2020
-                      </motion.h4>
-                      
-                      <motion.div
-                        className="text-lg mb-6 drop-shadow-[0_2px_4px_rgba(0,0,0,0.5)]"
-                        initial={{ opacity: 0, y: 20 }}
-                        whileInView={{ opacity: 1, y: 0 }}
-                        transition={{ duration: 0.6, delay: 0.2 }}
-                      >
+                      </h4>
+
+                      <p className="mb-6 text-base drop-shadow-md sm:text-lg">
                         Trusted Partner in Industrial Solutions
-                      </motion.div>
-                      
-                      <motion.div
-                        className="space-y-4 text-sm bg-white/10 backdrop-blur-sm rounded-xl p-4 border border-white/20"
-                        initial={{ opacity: 0 }}
-                        whileInView={{ opacity: 1 }}
-                        transition={{ duration: 0.6, delay: 0.4 }}
-                      >
-                        <div className="flex items-center justify-center space-x-2">
-                          <Building className="w-4 h-4 text-[hsl(var(--brand-secondary))]" />
-                          <span className="font-semibold">CIN: U52599UP2020PTC136596</span>
+                      </p>
+
+                      <div className="space-y-4 rounded-xl border border-white/20 bg-white/10 p-4 text-sm backdrop-blur-md">
+
+                        <div className="flex items-center justify-center gap-2">
+                          <Building className="h-4 w-4" />
+                          <span className="font-semibold">
+                            CIN: U52599UP2020PTC136596
+                          </span>
                         </div>
+
                         <div className="border-t border-white/30 pt-3 text-center">
-                          <p className="font-medium">Greater Noida West</p>
-                          <p>Gautam Buddha Nagar, Uttar Pradesh – 201301</p>
+                          <p className="font-semibold">
+                            Greater Noida West
+                          </p>
+                          <p>
+                            Gautam Buddha Nagar, Uttar Pradesh – 201301
+                          </p>
                         </div>
-                        <div className="flex justify-center space-x-4 pt-2">
-                          <div className="flex items-center space-x-1">
-                            <Shield className="w-3 h-3 text-green-300" />
-                            <span className="text-xs">ISO Certified</span>
+
+                        <div className="flex justify-center gap-5 pt-2">
+                          <div className="flex items-center gap-1">
+                            <Shield className="h-3 w-3 text-green-300" />
+                            <span className="text-xs">
+                              ISO Certified
+                            </span>
                           </div>
-                          <div className="flex items-center space-x-1">
-                            <Users className="w-3 h-3 text-blue-300" />
-                            <span className="text-xs">Expert Team</span>
+
+                          <div className="flex items-center gap-1">
+                            <Users className="h-3 w-3 text-blue-300" />
+                            <span className="text-xs">
+                              Expert Team
+                            </span>
                           </div>
                         </div>
-                      </motion.div>
+                      </div>
                     </div>
                   </div>
                 </div>
+              </div>
 
-                {/* Professional accents */}
-                <motion.div
-                  className="absolute top-6 right-6 w-3 h-3 rounded-full bg-white/80"
-                  animate={{ scale: [1, 1.5, 1], opacity: [0.7, 1, 0.7] }}
-                  transition={{ duration: 2, repeat: Number.POSITIVE_INFINITY }}
-                />
-                <motion.div
-                  className="absolute bottom-6 left-6 w-2 h-2 rounded-full bg-[hsl(var(--brand-secondary))]"
-                  animate={{ scale: [1, 1.8, 1], opacity: [0.6, 0.9, 0.6] }}
-                  transition={{ duration: 2.5, repeat: Number.POSITIVE_INFINITY, delay: 1 }}
-                />
-              </motion.div>
+              {/* ADDITIONAL HIGHLIGHTS */}
+              <div className="mt-6 grid grid-cols-2 gap-4">
+                <div className="rounded-xl border border-[hsl(var(--brand-primary))]/20 bg-white p-4 text-center shadow-lg">
+                  <Target className="mx-auto mb-2 h-6 w-6 text-[hsl(var(--brand-primary))]" />
+                  <div className="text-sm font-semibold text-gray-800">
+                    Quality Focus
+                  </div>
+                  <div className="text-xs text-gray-600">
+                    ISO Standards
+                  </div>
+                </div>
 
-              {/* Additional Mission Highlights */}
-              <motion.div
-                className="mt-6 grid grid-cols-2 gap-4"
-                initial={{ opacity: 0, y: 20 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.6, delay: 0.6 }}
-              >
-                <div className="bg-white rounded-xl p-4 text-center shadow-lg border border-[hsl(var(--brand-primary))]/20">
-                  <Target className="w-6 h-6 mx-auto mb-2 text-[hsl(var(--brand-primary))]" />
-                  <div className="text-sm font-semibold text-gray-800">Quality Focus</div>
-                  <div className="text-xs text-gray-600">ISO Standards</div>
+                <div className="rounded-xl border border-[hsl(var(--brand-primary))]/20 bg-white p-4 text-center shadow-lg">
+                  <Lightbulb className="mx-auto mb-2 h-6 w-6 text-[hsl(var(--brand-primary))]" />
+                  <div className="text-sm font-semibold text-gray-800">
+                    Innovation
+                  </div>
+                  <div className="text-xs text-gray-600">
+                    Cutting-edge Solutions
+                  </div>
                 </div>
-                <div className="bg-white rounded-xl p-4 text-center shadow-lg border border-[hsl(var(--brand-primary))]/20">
-                  <Lightbulb className="w-6 h-6 mx-auto mb-2 text-[hsl(var(--brand-primary))]" />
-                  <div className="text-sm font-semibold text-gray-800">Innovation</div>
-                  <div className="text-xs text-gray-600">Cutting-edge Solutions</div>
-                </div>
-              </motion.div>
+              </div>
             </div>
           </div>
         </div>
       </div>
     </section>
-  )
+  );
 }
